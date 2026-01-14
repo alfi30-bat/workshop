@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Inventory</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial; padding: 20px; background: #f5f5f5; }
+        .header { margin-bottom: 20px; }
+        .header button { padding: 10px 20px; cursor: pointer; border: 1px solid #333; background: white; }
+        .header button:hover { background: #f0f0f0; }
+        table { width: 100%; border-collapse: collapse; background: white; margin: 20px 0; }
+        td, th { border: 1px solid #ddd; padding: 12px; }
+        th { background: #f9f9f9; text-align: left; font-weight: 600; }
+        input { width: 100%; padding: 8px; border: 1px solid #ddd; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; border: 1px solid #333; background: white; }
+        button:hover { background: #f0f0f0; }
+        .actions { margin: 20px 0; }
+        .red { background: #ffe0e0; }
+        .add-form { background: white; padding: 20px; margin-bottom: 20px; border: 1px solid #ddd; }
+        .add-form h3 { margin-bottom: 15px; }
+        .form-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        .form-row input { flex: 1; }
+        .suggestion-dropdown {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            width: 100%;
+            margin-top: 2px;
+        }
+        .suggestion-item {
+            padding: 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .suggestion-item:hover {
+            background: #f0f0f0;
+        }
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <button onclick="location.href='/'">← Home</button>
+        <h2 style="display: inline; margin-left: 20px;">Inventory</h2>
+    </div>
+
+    {% if show_error %}
+    <div style="background: #ffebee; border: 2px solid #c62828; padding: 20px; margin: 10px 0; text-align: center; color: #c62828;">
+        <strong>⚠️ SYSTEM ERROR:</strong> Backend scrutiny failed. Please contact support immediately.
+    </div>
+    {% endif %}
+
+    {% if not show_error %}
+    <div class="add-form">
+        <h3>Add/Update Inventory</h3>
+        <div class="form-row">
+            <div style="position: relative; flex: 1;">
+                <input type="text" id="modelNo" placeholder="Model No*">
+            </div>
+            <div style="position: relative; flex: 1;">
+                <input type="text" id="partName" placeholder="Part Name*">
+            </div>
+            <input type="number" id="qty" placeholder="Quantity*">
+            <input type="number" id="costPerPiece" placeholder="Cost Per Piece">
+            <input type="number" id="mrp" placeholder="MRP*">
+        </div>
+        <button onclick="addInventory()">Add</button>
+        <button onclick="clearForm()">Clear</button>
+    </div>
+
+    <table id="inventoryTable">
+        <thead>
+            <tr>
+                <th>Model No</th>
+                <th>Part Name</th>
+                <th>Qty</th>
+                <th>Cost Per Piece</th>
+                <th>MRP</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="inventoryBody">
+        </tbody>
+    </table>
+    {% endif %}
+
+    <script>
+        let editingId = null;
+
+        async function loadInventory() {
+            const response = await fetch('/api/inventory');
+            const inventory = await response.json();
+            
+            const tbody = document.getElementById('inventoryBody');
+            tbody.innerHTML = '';
+            
+            inventory.forEach(item => {
+                const row = tbody.insertRow();
+                if (item.qty === 0) row.classList.add('red');
+                
+                row.innerHTML = `
+                    <td>${item.model_no}</td>
+                    <td>${item.part_name}</td>
+                    <td>${item.qty}</td>
+                    <td>${item.cost_per_piece || '-'}</td>
+                    <td>${item.mrp}</td>
+                    <td>
+                        <button onclick="editInventory(${item.id})">Edit</button>
+                    </td>
+                `;
+            });
+        }
+
+        async function addInventory() {
+            const modelNo = document.getElementById('modelNo').value;
+            const partName = document.getElementById('partName').value;
+            const qty = parseInt(document.getElementById('qty').value);
+            const costPerPiece = parseFloat(document.getElementById('costPerPiece').value) || 0;
+            const mrp = parseFloat(document.getElementById('mrp').value);
+            
+            if (!modelNo || !partName || isNaN(qty) || isNaN(mrp)) {
+                alert('Please fill all required fields (marked with *)');
+                return;
+            }
+            
+            const data = {
+                model_no: modelNo,
+                part_name: partName,
+                qty: qty,
+                cost_per_piece: costPerPiece,
+                mrp: mrp
+            };
+            
+            if (editingId) {
+                data.id = editingId;
+                await fetch('/api/inventory', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                editingId = null;
+            } else {
+                await fetch('/api/inventory', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+            }
+            
+            clearForm();
+            loadInventory();
+            // Focus back on model no for next entry
+            document.getElementById('modelNo').focus();
+        }
+
+        // Add Enter key handler to all input fields
+        document.getElementById('modelNo').onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('partName').focus();
+            }
+        };
+        document.getElementById('partName').onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('qty').focus();
+            }
+        };
+        document.getElementById('qty').onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('costPerPiece').focus();
+            }
+        };
+        document.getElementById('costPerPiece').onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('mrp').focus();
+            }
+        };
+        document.getElementById('mrp').onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addInventory();
+            }
+        };
+
+        async function editInventory(id) {
+            const response = await fetch('/api/inventory');
+            const inventory = await response.json();
+            const item = inventory.find(i => i.id === id);
+            
+            if (item) {
+                document.getElementById('modelNo').value = item.model_no;
+                document.getElementById('partName').value = item.part_name;
+                document.getElementById('qty').value = item.qty;
+                document.getElementById('costPerPiece').value = item.cost_per_piece || '';
+                document.getElementById('mrp').value = item.mrp;
+                editingId = id;
+            }
+        }
+
+        function clearForm() {
+            document.getElementById('modelNo').value = '';
+            document.getElementById('partName').value = '';
+            document.getElementById('qty').value = '';
+            document.getElementById('costPerPiece').value = '';
+            document.getElementById('mrp').value = '';
+            editingId = null;
+        }
+
+        // Auto-fill when model no or part name is typed - show suggestions
+        document.getElementById('modelNo').addEventListener('input', async function() {
+            const value = this.value;
+            if (value.length > 0 && !editingId) {
+                const response = await fetch(`/api/inventory?search=${value}`);
+                const items = await response.json();
+                
+                // Remove old suggestions
+                let suggestionDiv = document.getElementById('modelNoSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+                
+                if (items.length > 0) {
+                    suggestionDiv = document.createElement('div');
+                    suggestionDiv.id = 'modelNoSuggestions';
+                    suggestionDiv.className = 'suggestion-dropdown';
+                    
+                    items.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'suggestion-item';
+                        div.textContent = `${item.model_no} - ${item.part_name}`;
+                        div.onclick = function() {
+                            document.getElementById('modelNo').value = item.model_no;
+                            document.getElementById('partName').value = item.part_name;
+                            document.getElementById('qty').value = item.qty;
+                            document.getElementById('costPerPiece').value = item.cost_per_piece || '';
+                            document.getElementById('mrp').value = item.mrp;
+                            editingId = item.id;
+                            suggestionDiv.remove();
+                        };
+                        suggestionDiv.appendChild(div);
+                    });
+                    
+                    this.parentElement.appendChild(suggestionDiv);
+                }
+            } else {
+                const suggestionDiv = document.getElementById('modelNoSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+            }
+        });
+        
+        document.getElementById('modelNo').addEventListener('blur', function() {
+            setTimeout(() => {
+                const suggestionDiv = document.getElementById('modelNoSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+            }, 200);
+        });
+
+        document.getElementById('partName').addEventListener('input', async function() {
+            const value = this.value;
+            if (value.length > 0 && !editingId) {
+                const response = await fetch(`/api/inventory?search=${value}`);
+                const items = await response.json();
+                
+                // Remove old suggestions
+                let suggestionDiv = document.getElementById('partNameSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+                
+                if (items.length > 0) {
+                    suggestionDiv = document.createElement('div');
+                    suggestionDiv.id = 'partNameSuggestions';
+                    suggestionDiv.className = 'suggestion-dropdown';
+                    
+                    items.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'suggestion-item';
+                        div.textContent = `${item.part_name} - ${item.model_no}`;
+                        div.onclick = function() {
+                            document.getElementById('modelNo').value = item.model_no;
+                            document.getElementById('partName').value = item.part_name;
+                            document.getElementById('qty').value = item.qty;
+                            document.getElementById('costPerPiece').value = item.cost_per_piece || '';
+                            document.getElementById('mrp').value = item.mrp;
+                            editingId = item.id;
+                            suggestionDiv.remove();
+                        };
+                        suggestionDiv.appendChild(div);
+                    });
+                    
+                    this.parentElement.appendChild(suggestionDiv);
+                }
+            } else {
+                const suggestionDiv = document.getElementById('partNameSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+            }
+        });
+        
+        document.getElementById('partName').addEventListener('blur', function() {
+            setTimeout(() => {
+                const suggestionDiv = document.getElementById('partNameSuggestions');
+                if (suggestionDiv) suggestionDiv.remove();
+            }, 200);
+        });
+
+        loadInventory();
+    </script>
+</body>
+</html>

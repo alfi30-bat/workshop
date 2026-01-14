@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Bill #{{ bill.id }}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 900px;
+            margin: 0 auto;
+            font-size: 14px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #000;
+            padding-bottom: 10px;
+        }
+        .header h2 { margin: 5px 0; }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            padding: 5px 0;
+        }
+        .info-item {
+            display: flex;
+            gap: 10px;
+        }
+        .label { font-weight: bold; }
+        .section {
+            margin: 15px 0;
+            border: 1px solid #ddd;
+            padding: 10px;
+        }
+        .section-title {
+            font-weight: bold;
+            background: #f0f0f0;
+            padding: 5px;
+            margin: -10px -10px 10px -10px;
+        }
+        .two-col {
+            display: flex;
+            gap: 20px;
+        }
+        .col {
+            flex: 1;
+        }
+        .item-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 3px 0;
+            border-bottom: 1px dotted #ddd;
+        }
+        .total-section {
+            margin-top: 20px;
+            border-top: 2px solid #000;
+            padding-top: 10px;
+        }
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 16px;
+        }
+        .grand-total {
+            font-size: 20px;
+            font-weight: bold;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 2px solid #000;
+        }
+        @media print {
+            body { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>WORKSHOP BILL</h2>
+        <div style="font-size: 18px; font-weight: bold;">Bill #{{ bill.id }}</div>
+        <div>Date: {{ bill.date }}</div>
+    </div>
+
+    <div class="info-row">
+        <div class="info-item">
+            <span class="label">Model:</span>
+            <span>{{ bill.model_name }}</span>
+        </div>
+        <div class="info-item">
+            <span class="label">Number:</span>
+            <span>{{ bill.number }}</span>
+        </div>
+        <div class="info-item">
+            <span class="label">Worker:</span>
+            <span>{{ bill.worker }}</span>
+        </div>
+    </div>
+
+    <div class="two-col">
+        <div class="col">
+            <div class="section">
+                <div class="section-title">Labour</div>
+                <div class="item-row">
+                    <span>Labour Rate</span>
+                    <span>₹{{ bill.labour_rate }}</span>
+                </div>
+                <div class="item-row">
+                    <span>Discount</span>
+                    <span>- ₹{{ bill.labour_discount }}</span>
+                </div>
+                <div class="item-row" style="font-weight: bold; border-bottom: 2px solid #000;">
+                    <span>Labour Total</span>
+                    <span>₹{{ bill.labour_rate - bill.labour_discount }}</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Parts</div>
+                {% if bill.parts_items %}
+                    {% for item in bill.parts_items %}
+                    <div class="item-row">
+                        <span>{{ item.part_name }}</span>
+                        <span>₹{{ item.mrp }}</span>
+                    </div>
+                    {% endfor %}
+                    <div class="item-row">
+                        <span>Subtotal</span>
+                        <span>₹{{ bill.parts_total }}</span>
+                    </div>
+                    <div class="item-row">
+                        <span>Discount</span>
+                        <span>- ₹{{ bill.parts_discount }}</span>
+                    </div>
+                    <div class="item-row" style="font-weight: bold; border-bottom: 2px solid #000;">
+                        <span>Parts Total</span>
+                        <span>₹{{ bill.parts_total - bill.parts_discount }}</span>
+                    </div>
+                {% else %}
+                    <div style="text-align: center; color: #999;">No parts</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col">
+            <div class="section">
+                <div class="section-title">Outside Parts</div>
+                {% if bill.outside_items %}
+                    {% for item in bill.outside_items %}
+                    <div class="item-row">
+                        <span>{{ item.part_name }}</span>
+                        <span>₹{{ item.mrp }}</span>
+                    </div>
+                    {% endfor %}
+                    <div class="item-row" style="font-weight: bold; border-bottom: 2px solid #000;">
+                        <span>Outside Total</span>
+                        <span>₹{{ bill.outside_total }}</span>
+                    </div>
+                {% else %}
+                    <div style="text-align: center; color: #999;">No outside parts</div>
+                {% endif %}
+            </div>
+
+            <div class="section">
+                <div class="section-title">Payment</div>
+                <div class="item-row">
+                    <span>GPay</span>
+                    <span>₹{{ bill.gpay }}</span>
+                </div>
+                <div class="item-row">
+                    <span>Cash</span>
+                    <span>₹{{ bill.cash }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="total-section">
+        <div class="total-row grand-total">
+            <span>GRAND TOTAL</span>
+            <span>₹{{ bill.total }}</span>
+        </div>
+    </div>
+
+    <script>
+        // Auto-print when page loads
+        window.onload = function() {
+            window.print();
+        };
+    </script>
+</body>
+</html>
+
+pyinstaller --onefile --windowed --add-data "templates;templates"  --add-data "workshop.db;." app.py

@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Bills</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial; padding: 20px; background: #f5f5f5; }
+        .header { margin-bottom: 20px; }
+        .header button { padding: 10px 20px; margin-right: 10px; cursor: pointer; border: 1px solid #333; background: white; }
+        .header button:hover { background: #f0f0f0; }
+        table { width: 100%; border-collapse: collapse; background: white; margin: 10px 0; }
+        td, th { border: 1px solid #ddd; padding: 12px; }
+        th { background: #f9f9f9; text-align: left; font-weight: 600; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ddd; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; border: 1px solid #333; background: white; }
+        button:hover { background: #f0f0f0; }
+        .actions { margin: 20px 0; }
+        .summary { background: white; padding: 20px; margin: 10px 0; border: 1px solid #ddd; }
+        .row { display: flex; margin: 10px 0; gap: 15px; }
+        .col { flex: 1; padding: 5px; }
+        .right { text-align: right; }
+        .red { background: #ffe0e0; }
+        #assessment { background: white; padding: 20px; margin-top: 30px; border: 1px solid #ddd; }
+        #allAssessments { background: white; padding: 20px; margin-top: 20px; border: 1px solid #ddd; }
+        #workerPayments { background: white; padding: 20px; margin-top: 20px; border: 1px solid #ddd; }
+        #todayBills { background: white; padding: 20px; margin-top: 20px; border: 1px solid #ddd; }
+        .settings { background: white; padding: 20px; margin: 10px 0; border: 1px solid #ddd; }
+        .datalist {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+        }
+        .datalist-item {
+            padding: 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .datalist-item:hover {
+            background: #f0f0f0;
+        }
+        .datalist-item.out-of-stock {
+            background: #ffe0e0;
+        }
+        .payment-row { display: flex; gap: 15px; margin: 10px 0; }
+        .payment-col { flex: 1; }
+        .bill-card {
+            background: white;
+            border: 2px solid #ddd;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .bill-card:hover {
+            background: #f0f0f0;
+            border-color: #333;
+        }
+        .bill-card.selected {
+            background: #e0e0e0;
+            border-color: #000;
+        }
+        #billDetails { background: white; padding: 20px; margin-top: 10px; display: none; border: 1px solid #ddd; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <button onclick="location.href='/'">← Home</button>
+        <h2 style="display: inline; margin-left: 20px;">Bills</h2>
+        <span style="float: right;">Date: <span id="date"></span></span>
+    </div>
+
+    {% if show_error %}
+    <div style="background: #ffebee; border: 2px solid #c62828; padding: 20px; margin: 10px 0; text-align: center; color: #c62828;">
+        <strong>⚠️ SYSTEM ERROR:</strong> Backend scrutiny failed. Please contact support immediately.
+    </div>
+    {% endif %}
+
+    <table>
+        <tr>
+            <th>Model Name</th>
+            <th>Number</th>
+        </tr>
+        <tr>
+            <td><input type="text" id="modelName"></td>
+            <td><input type="text" id="number"></td>
+        </tr>
+    </table>
+
+    <table id="partsTable">
+        <tr>
+            <th>Parts <button onclick="addPartRow()" style="padding: 2px 8px; cursor: pointer;">+</button></th>
+            <th>MRP</th>
+            <th>Parts Outside <button onclick="addOutsideRow()" style="padding: 2px 8px; cursor: pointer;">+</button></th>
+            <th>MRP</th>
+        </tr>
+    </table>
+
+    <table>
+        <tr>
+            <th>Worker</th>
+            <th>Labour Rate</th>
+        </tr>
+        <tr>
+            <td>
+                <select id="worker">
+                    <option value="">Select Worker</option>
+                </select>
+            </td>
+            <td><input type="number" id="labourRate" value="0"></td>
+        </tr>
+    </table>
+
+    <div class="summary">
+        <div class="row">
+            <div class="col">Labour Discount: <input type="number" id="labourDiscount" value="0" style="width: 100px;"></div>
+            <div class="col">Parts Discount: <input type="number" id="partsDiscount" value="0" style="width: 100px;"></div>
+            <div class="col right"><strong>Total: ₹<span id="totalAmount">0</span></strong></div>
+        </div>
+        <div class="payment-row">
+            <div class="payment-col">
+                <label>GPay: <input type="number" id="gpay" value="0" style="width: 120px;"></label>
+            </div>
+            <div class="payment-col">
+                <label>Cash: <input type="number" id="cash" value="0" style="width: 120px;" readonly></label>
+            </div>
+        </div>
+    </div>
+
+    <div class="actions">
+        {% if not show_error %}
+        <button onclick="generateBill()">Generate Bill</button>
+        {% endif %}
+    </div>
+
+    <div id="assessment">
+        <h3>Daily Assessment</h3>
+        <table>
+            <tr>
+                <th>Labour Total</th>
+                <th>Owner Money</th>
+                <th>Parts</th>
+                <th>Outside Parts</th>
+                <th>Misc Expense</th>
+            </tr>
+            <tr>
+                <td id="labourTotal">₹0</td>
+                <td id="ownerMoney">₹0</td>
+                <td id="partsTotal">₹0</td>
+                <td id="outsideTotal">₹0</td>
+                <td><input type="text" id="miscExpense" value="0" placeholder="e.g., 5+10" style="width: 120px;"></td>
+            </tr>
+        </table>
+        <button onclick="updateMiscExpense()" style="margin-top: 10px; padding: 5px 10px;">Update Misc</button>
+    </div>
+
+    <div id="todayBills">
+        <h3>Today's Bills</h3>
+        <div id="billsGrid" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin: 15px 0;">
+        </div>
+        <div id="billDetails" style="background: white; padding: 15px; margin-top: 10px; display: none;">
+            <h4>Bill Details</h4>
+            <div id="billDetailsContent"></div>
+        </div>
+    </div>
+
+    <div id="allAssessments">
+        <h3>All Daily Assessments</h3>
+        <table id="assessmentsTable">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Labour Total</th>
+                    <th>Owner Money</th>
+                    <th>Parts</th>
+                    <th>Outside Parts</th>
+                    <th>Misc Expense</th>
+                </tr>
+            </thead>
+            <tbody id="assessmentsBody">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="workerPayments">
+        <h3>Today's Worker Payments</h3>
+        <p id="paymentDate" style="color: #666; margin: 10px 0;"></p>
+        <table id="paymentsTable">
+            <thead>
+                <tr>
+                    <th>Worker</th>
+                    <th>Amount</th>
+                </tr>
+            </thead>
+            <tbody id="paymentsBody">
+            </tbody>
+        </table>
+    </div>
+
+    {% if not show_error %}
+    <div class="settings">
+        <h3>Settings</h3>
+        <div style="margin: 15px 0;">
+            <label>Labour Percentage to Worker: <input type="number" id="labourPct" style="width: 80px;" value="70">%</label>
+            <button onclick="saveSettings()" style="padding: 5px 10px; margin-left: 10px;">Save</button>
+        </div>
+        <div>
+            <label>Add Worker: <input type="text" id="newWorkerName" placeholder="Worker name" style="width: 200px;"></label>
+            <button onclick="addWorker()" style="padding: 5px 10px; margin-left: 10px;">Add</button>
+        </div>
+    </div>
+    {% endif %}
+
+    <script>
+        let inventory = [];
+        let workers = [];
+
+        document.getElementById('date').textContent = new Date().toLocaleDateString();
+
+        async function loadData() {
+            const invRes = await fetch('/api/inventory');
+            inventory = await invRes.json();
+            
+            const workerRes = await fetch('/api/workers');
+            workers = await workerRes.json();
+            
+            const workerSelect = document.getElementById('worker');
+            workers.forEach(w => {
+                const opt = document.createElement('option');
+                opt.value = w.name;
+                opt.textContent = w.name;
+                workerSelect.appendChild(opt);
+            });
+
+            const settingsRes = await fetch('/api/settings');
+            const settings = await settingsRes.json();
+            document.getElementById('labourPct').value = settings.labour_percentage;
+
+            loadAssessment();
+            loadAllAssessments();
+            loadTodayBills();
+            loadWorkerPayments();
+            addPartRow();
+        }
+
+        function addPartRow() {
+            const table = document.getElementById('partsTable');
+            const row = table.insertRow();
+            
+            const cell1 = row.insertCell(0);
+            const cell2 = row.insertCell(1);
+            const cell3 = row.insertCell(2);
+            const cell4 = row.insertCell(3);
+            
+            const input1 = createAutocomplete('parts');
+            const input2 = document.createElement('input');
+            input2.type = 'number';
+            input2.value = 0;
+            input2.oninput = calculateTotal;
+            
+            // Add Enter key handler
+            input2.onkeydown = function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addPartRow();
+                    // Focus on the new row's first input
+                    setTimeout(() => {
+                        const newRow = table.rows[table.rows.length - 1];
+                        const newInput = newRow.cells[0].querySelector('input');
+                        if (newInput) newInput.focus();
+                    }, 10);
+                }
+            };
+            
+            cell1.appendChild(input1);
+            cell2.appendChild(input2);
+            cell3.innerHTML = ''; // Empty cell
+            cell4.innerHTML = ''; // Empty cell
+        }
+
+        function addOutsideRow() {
+            const table = document.getElementById('partsTable');
+            const row = table.insertRow();
+            
+            const cell1 = row.insertCell(0);
+            const cell2 = row.insertCell(1);
+            const cell3 = row.insertCell(2);
+            const cell4 = row.insertCell(3);
+            
+            const input3 = createAutocomplete('outside');
+            const input4 = document.createElement('input');
+            input4.type = 'number';
+            input4.value = 0;
+            input4.oninput = calculateTotal;
+            
+            // Add Enter key handler
+            input4.onkeydown = function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOutsideRow();
+                    // Focus on the new row's outside parts input
+                    setTimeout(() => {
+                        const newRow = table.rows[table.rows.length - 1];
+                        const newInput = newRow.cells[2].querySelector('input');
+                        if (newInput) newInput.focus();
+                    }, 10);
+                }
+            };
+            
+            cell1.innerHTML = ''; // Empty cell
+            cell2.innerHTML = ''; // Empty cell
+            cell3.appendChild(input3);
+            cell4.appendChild(input4);
+        }
+
+        function createAutocomplete(type) {
+            const container = document.createElement('div');
+            container.style.position = 'relative';
+            
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.setAttribute('data-type', type);
+            
+            const list = document.createElement('div');
+            list.className = 'datalist';
+            
+            let selectedIndex = -1;
+            
+            input.oninput = function() {
+                const value = this.value.toLowerCase();
+                list.innerHTML = '';
+                selectedIndex = -1;
+                
+                if (value.length > 0) {
+                    const filtered = inventory.filter(item => 
+                        item.part_name.toLowerCase().includes(value) || 
+                        item.model_no.toLowerCase().includes(value)
+                    );
+                    
+                    if (filtered.length > 0) {
+                        filtered.forEach((item, index) => {
+                            const div = document.createElement('div');
+                            div.className = 'datalist-item';
+                            if (item.qty <= 0) div.classList.add('out-of-stock');
+                            div.textContent = `${item.part_name} (${item.model_no}) - Stock: ${item.qty}`;
+                            div.setAttribute('data-index', index);
+                            div.onclick = function() {
+                                input.value = item.part_name;
+                                const mrpInput = input.parentElement.parentElement.nextElementSibling.querySelector('input');
+                                mrpInput.value = item.mrp;
+                                list.style.display = 'none';
+                                calculateTotal();
+                                // Focus on MRP field
+                                if (mrpInput) mrpInput.focus();
+                            };
+                            list.appendChild(div);
+                        });
+                        list.filteredItems = filtered;
+                        list.style.display = 'block';
+                    } else {
+                        list.style.display = 'none';
+                    }
+                } else {
+                    list.style.display = 'none';
+                }
+            };
+            
+            // Add keyboard navigation
+            input.onkeydown = function(e) {
+                if (list.style.display !== 'block' || !list.filteredItems) return;
+                
+                const items = list.querySelectorAll('.datalist-item');
+                
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+                    updateSelection();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    selectedIndex = Math.max(selectedIndex - 1, -1);
+                    updateSelection();
+                } else if (e.key === 'Tab') {
+                    e.preventDefault();
+                    selectedIndex = (selectedIndex + 1) % items.length;
+                    updateSelection();
+                } else if (e.key === 'Enter') {
+                    if (selectedIndex >= 0) {
+                        e.preventDefault();
+                        const item = list.filteredItems[selectedIndex];
+                        input.value = item.part_name;
+                        const mrpInput = input.parentElement.parentElement.nextElementSibling.querySelector('input');
+                        mrpInput.value = item.mrp;
+                        list.style.display = 'none';
+                        calculateTotal();
+                        if (mrpInput) mrpInput.focus();
+                    }
+                }
+            };
+            
+            function updateSelection() {
+                const items = list.querySelectorAll('.datalist-item');
+                items.forEach((item, index) => {
+                    if (index === selectedIndex) {
+                        item.style.background = '#e0e0e0';
+                        item.scrollIntoView({ block: 'nearest' });
+                    } else {
+                        item.style.background = item.classList.contains('out-of-stock') ? '#ffe0e0' : 'white';
+                    }
+                });
+            }
+            
+            input.onblur = function() {
+                setTimeout(() => list.style.display = 'none', 200);
+            };
+            
+            container.appendChild(input);
+            container.appendChild(list);
+            return container;
+        }
+
+        function calculateTotal() {
+            const table = document.getElementById('partsTable');
+            const labourRate = parseFloat(document.getElementById('labourRate').value) || 0;
+            const labourDiscount = parseFloat(document.getElementById('labourDiscount').value) || 0;
+            const partsDiscount = parseFloat(document.getElementById('partsDiscount').value) || 0;
+            
+            let partsTotal = 0;
+            let outsideTotal = 0;
+            
+            for (let i = 1; i < table.rows.length; i++) {
+                const row = table.rows[i];
+                
+                // Check if cells have inputs before trying to read them
+                const input1 = row.cells[1].querySelector('input');
+                const input3 = row.cells[3].querySelector('input');
+                
+                if (input1) {
+                    partsTotal += parseFloat(input1.value) || 0;
+                }
+                if (input3) {
+                    outsideTotal += parseFloat(input3.value) || 0;
+                }
+            }
+            
+            // Total = (Labour - Labour Discount) + (Parts - Parts Discount) + Outside
+            const total = (labourRate - labourDiscount) + (partsTotal - partsDiscount) + outsideTotal;
+            
+            document.getElementById('totalAmount').textContent = total.toFixed(2);
+            
+            // Auto-calculate Cash = Total - GPay
+            const gpay = parseFloat(document.getElementById('gpay').value) || 0;
+            const cashValue = total - gpay;
+            document.getElementById('cash').value = cashValue.toFixed(2);
+        }
+
+        document.getElementById('labourRate').oninput = calculateTotal;
+        document.getElementById('labourDiscount').oninput = calculateTotal;
+        document.getElementById('partsDiscount').oninput = calculateTotal;
+        
+        document.getElementById('gpay').oninput = function() {
+            const total = parseFloat(document.getElementById('totalAmount').textContent);
+            const gpay = parseFloat(this.value) || 0;
+            // Cash = Total - GPay
+            const cash = total - gpay;
+            document.getElementById('cash').value = cash.toFixed(2);
+        };
+
+        async function generateBill() {
+            const modelName = document.getElementById('modelName').value;
+            const number = document.getElementById('number').value;
+            const worker = document.getElementById('worker').value;
+            const labourRate = parseFloat(document.getElementById('labourRate').value) || 0;
+            const labourDiscount = parseFloat(document.getElementById('labourDiscount').value) || 0;
+            const partsDiscount = parseFloat(document.getElementById('partsDiscount').value) || 0;
+            const total = parseFloat(document.getElementById('totalAmount').textContent);
+            const gpay = parseFloat(document.getElementById('gpay').value) || 0;
+            const cash = parseFloat(document.getElementById('cash').value) || 0;
+            
+            if (!modelName || !number || !worker) {
+                alert('Please fill all required fields');
+                return;
+            }
+            
+            const parts = [];
+            const table = document.getElementById('partsTable');
+            
+            for (let i = 1; i < table.rows.length; i++) {
+                const row = table.rows[i];
+                
+                // Check if cells have input elements (they might be empty)
+                const input1 = row.cells[0].querySelector('input');
+                const input2 = row.cells[1].querySelector('input');
+                const input3 = row.cells[2].querySelector('input');
+                const input4 = row.cells[3].querySelector('input');
+                
+                if (input1 && input2) {
+                    const partName1 = input1.value.trim();
+                    const mrp1 = parseFloat(input2.value) || 0;
+                    if (partName1 && mrp1 > 0) {
+                        parts.push({ type: 'parts', part_name: partName1, mrp: mrp1 });
+                    }
+                }
+                
+                if (input3 && input4) {
+                    const partName2 = input3.value.trim();
+                    const mrp2 = parseFloat(input4.value) || 0;
+                    if (partName2 && mrp2 > 0) {
+                        parts.push({ type: 'outside', part_name: partName2, mrp: mrp2 });
+                    }
+                }
+            }
+            
+            const billData = {
+                date: new Date().toISOString().split('T')[0],
+                model_name: modelName,
+                number: number,
+                worker: worker,
+                labour_rate: labourRate,
+                labour_discount: labourDiscount,
+                parts_discount: partsDiscount,
+                total: total,
+                gpay: gpay,
+                cash: cash,
+                parts: parts
+            };
+            
+            const response = await fetch('/api/bills', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(billData)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                location.reload();
+            } else {
+                alert(result.error);
+            }
+        }
+
+        function printBill(billId, billData) {
+            // Check if running in pywebview
+            if (window.pywebview) {
+                window.pywebview.api.open_print_window(billId);
+            } else {
+                // Fallback for regular browser
+                window.open(`/print-bill/${billId}`, '_blank');
+            }
+        }
+
+        async function loadAssessment() {
+            const date = new Date().toISOString().split('T')[0];
+            const response = await fetch(`/api/daily-assessment?date=${date}`);
+            const data = await response.json();
+            
+            document.getElementById('labourTotal').textContent = '₹' + data.labour_total.toFixed(2);
+            document.getElementById('ownerMoney').textContent = '₹' + data.owner_money.toFixed(2);
+            document.getElementById('partsTotal').textContent = '₹' + data.parts.toFixed(2);
+            document.getElementById('outsideTotal').textContent = '₹' + data.outside_parts.toFixed(2);
+            document.getElementById('miscExpense').value = data.misc_expense;
+        }
+
+        async function loadAllAssessments() {
+            const response = await fetch('/api/daily-assessment/all');
+            const assessments = await response.json();
+            
+            const tbody = document.getElementById('assessmentsBody');
+            tbody.innerHTML = '';
+            
+            assessments.forEach(a => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${new Date(a.date).toLocaleDateString()}</td>
+                    <td>₹${a.labour_total.toFixed(2)}</td>
+                    <td>₹${a.owner_money.toFixed(2)}</td>
+                    <td>₹${a.parts.toFixed(2)}</td>
+                    <td>₹${a.outside_parts.toFixed(2)}</td>
+                    <td>₹${a.misc_expense.toFixed(2)}</td>
+                `;
+            });
+        }
+
+        async function loadTodayBills() {
+            const date = new Date().toISOString().split('T')[0];
+            const response = await fetch(`/api/bills/today?date=${date}`);
+            const bills = await response.json();
+            
+            const grid = document.getElementById('billsGrid');
+            grid.innerHTML = '';
+            
+            bills.forEach(bill => {
+                const card = document.createElement('div');
+                card.className = 'bill-card';
+                card.innerHTML = `<strong>Bill #${bill.id}</strong><br>${bill.model_name}`;
+                card.onclick = function() { showBillDetails(bill.id, this); };
+                grid.appendChild(card);
+            });
+        }
+
+        async function loadWorkerPayments() {
+            const response = await fetch('/api/worker-payments/today');
+            const data = await response.json();
+            
+            document.getElementById('paymentDate').textContent = `Date: ${new Date(data.date).toLocaleDateString()}`;
+            
+            const tbody = document.getElementById('paymentsBody');
+            tbody.innerHTML = '';
+            
+            if (data.payments.length === 0) {
+                const row = tbody.insertRow();
+                row.innerHTML = '<td colspan="2" style="text-align: center; color: #999;">No payments for today</td>';
+            } else {
+                data.payments.forEach(p => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${p.worker}</td>
+                        <td>₹${p.amount.toFixed(2)}</td>
+                    `;
+                });
+            }
+        }
+
+        let currentSelectedBillId = null;
+
+        async function showBillDetails(billId, cardElement) {
+            const detailsDiv = document.getElementById('billDetails');
+            const contentDiv = document.getElementById('billDetailsContent');
+            
+            // If clicking the same bill, hide details
+            if (currentSelectedBillId === billId) {
+                detailsDiv.style.display = 'none';
+                document.querySelectorAll('.bill-card').forEach(c => c.classList.remove('selected'));
+                currentSelectedBillId = null;
+                return;
+            }
+            
+            // Remove previous selection
+            document.querySelectorAll('.bill-card').forEach(c => c.classList.remove('selected'));
+            
+            const response = await fetch(`/api/bill/${billId}`);
+            const bill = await response.json();
+            
+            contentDiv.innerHTML = `
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr><td><strong>Bill #</strong></td><td>${bill.id}</td></tr>
+                    <tr><td><strong>Model</strong></td><td>${bill.model_name}</td></tr>
+                    <tr><td><strong>Number</strong></td><td>${bill.number}</td></tr>
+                    <tr><td><strong>Worker</strong></td><td>${bill.worker}</td></tr>
+                    <tr><td><strong>Labour Rate</strong></td><td>₹${bill.labour_rate}</td></tr>
+                    <tr><td><strong>Labour Discount</strong></td><td>₹${bill.labour_discount}</td></tr>
+                    <tr><td><strong>Parts Discount</strong></td><td>₹${bill.parts_discount}</td></tr>
+                    <tr><td><strong>Total</strong></td><td>₹${bill.total.toFixed(2)}</td></tr>
+                    <tr><td><strong>GPay</strong></td><td>₹${bill.gpay.toFixed(2)}</td></tr>
+                    <tr><td><strong>Cash</strong></td><td>₹${bill.cash.toFixed(2)}</td></tr>
+                </table>
+                <button onclick="printBillById(${billId})" style="margin-top: 10px; padding: 8px 16px;">Print Bill</button>
+            `;
+            
+            detailsDiv.style.display = 'block';
+            
+            // Mark selected card
+            cardElement.classList.add('selected');
+            currentSelectedBillId = billId;
+        }
+
+        async function printBillById(billId) {
+            // Check if running in pywebview
+            if (window.pywebview) {
+                window.pywebview.api.open_print_window(billId);
+            } else {
+                // Fallback for regular browser
+                window.open(`/print-bill/${billId}`, '_blank');
+            }
+        }
+
+        async function updateMiscExpense() {
+            const miscInput = document.getElementById('miscExpense').value;
+            let miscValue = 0;
+            
+            try {
+                // Evaluate the expression like "5+10"
+                miscValue = eval(miscInput);
+            } catch(e) {
+                miscValue = parseFloat(miscInput) || 0;
+            }
+            
+            const date = new Date().toISOString().split('T')[0];
+            await fetch('/api/daily-assessment/update-misc', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ date: date, misc_expense: miscValue })
+            });
+            
+            loadAssessment();
+            loadAllAssessments();
+        }
+
+        async function addWorker() {
+            const name = document.getElementById('newWorkerName').value.trim();
+            if (!name) {
+                alert('Please enter worker name');
+                return;
+            }
+            const response = await fetch('/api/workers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            });
+            const result = await response.json();
+            if (result.success) {
+                document.getElementById('newWorkerName').value = '';
+                location.reload();
+            } else {
+                alert(result.error);
+            }
+        }
+
+        async function saveSettings() {
+            const labourPct = parseFloat(document.getElementById('labourPct').value);
+            await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ labour_percentage: labourPct })
+            });
+            alert('Settings saved!');
+        }
+
+        loadData();
+    </script>
+</body>
+</html>
